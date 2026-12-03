@@ -10,7 +10,7 @@ import {
 import { TokenUSDC } from '@web3icons/react'
 
 // ── Constants ──────────────────────────────────────────────────────────────────
-const APP_URL = 'https://bachat-pay.vercel.app'
+const APP_URL = 'https://bachatpay.xyz'
 const GITHUB_URL = 'https://github.com/earnadvise/bachat-pay'
 const EXPLORER_URL = 'https://explorer.arc.io'
 const CONTRACTS = [
@@ -111,7 +111,7 @@ function StatCard({ value, label }: { value: string; label: string }) {
 
 // ── Ticker strip ───────────────────────────────────────────────────────────────
 function TickerStrip() {
-  const items = ['⚡ Sub-second finality', '💰 USDC gas fees', '🔒 Onchain savings', '📱 PWA installable', '🌐 Bridge from Base/Arbitrum/ETH', '₹ Live INR rate', '🏪 Merchant QR', '👥 Chit fund ROSCA', '⚡ Sub-second finality', '💰 USDC gas fees', '🔒 Onchain savings', '📱 PWA installable', '🌐 Bridge from Base/Arbitrum/ETH', '₹ Live INR rate', '🏪 Merchant QR', '👥 Chit fund ROSCA']
+  const items = ['⚡ Sub-second finality', '💰 USDC gas fees', '🔒 Onchain savings', '📱 PWA installable', '🌐 Bridge from Base/Arbitrum/OP/Polygon', '₹ Live INR rate', '🏪 Merchant QR', '👥 Chit fund ROSCA', '⚡ Sub-second finality', '💰 USDC gas fees', '🔒 Onchain savings', '📱 PWA installable', '🌐 Bridge from Base/Arbitrum/OP/Polygon', '₹ Live INR rate', '🏪 Merchant QR', '👥 Chit fund ROSCA']
   return (
     <div style={{ overflow: 'hidden', background: 'rgba(29,78,216,0.06)', borderTop: '1px solid rgba(29,78,216,0.1)', borderBottom: '1px solid rgba(29,78,216,0.1)', padding: '12px 0' }}>
       <div style={{ display: 'flex', gap: 40, animation: 'ticker 30s linear infinite', whiteSpace: 'nowrap' }}>
@@ -251,7 +251,7 @@ export default function LandingPage({ onEnterApp }: { onEnterApp: () => void }) 
           </h1>
 
           <p style={{ fontSize: 18, color: 'rgba(255,255,255,0.8)', lineHeight: 1.65, marginBottom: 40, maxWidth: 480, margin: '0 auto 40px' }}>
-            BachatPay is India's first USDC payments app on Arc — send money, save toward goals, and run group chit funds onchain. Like GPay, but with real financial sovereignty.
+            BachatPay is a USDC payments app on Arc, built for India. Send money, save toward goals, and run group chit funds onchain.
           </p>
 
           <div style={{ display: 'flex', gap: 12, justifyContent: 'center', flexWrap: 'wrap' }}>
@@ -402,8 +402,8 @@ export default function LandingPage({ onEnterApp }: { onEnterApp: () => void }) 
           />
           <FeatureCard
             icon={<Zap size={22} color="#fff" />}
-            title="Auto Bridge"
-            desc="Hold USDC on Base, Arbitrum, or Ethereum? Bridge to Arc automatically using Circle's CCTP and use it immediately."
+            title="Bridge to Arc"
+            desc="Hold USDC on Base, Arbitrum, Optimism or Polygon? Bridge it to Arc from inside the app using Circle's CCTP, then use it right away."
             color="linear-gradient(135deg,#d97706,#b45309)"
             delay={500}
           />
@@ -422,7 +422,7 @@ export default function LandingPage({ onEnterApp }: { onEnterApp: () => void }) 
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 24 }}>
             {[
               { step: '01', title: 'Connect Wallet', desc: 'Use MetaMask, Coinbase Wallet, or WalletConnect. Switch to Arc mainnet.' },
-              { step: '02', title: 'Get USDC on Arc', desc: 'Bridge from Base, Arbitrum, or Ethereum. Or buy directly with the faucet.' },
+              { step: '02', title: 'Get USDC on Arc', desc: 'Bridge USDC from Base, Arbitrum, Optimism or Polygon, or send USDC to your wallet on Arc.' },
               { step: '03', title: 'Scan & Pay', desc: "Scan the merchant's QR code. Approve and send USDC in one tap." },
               { step: '04', title: 'Track & Save', desc: 'View all transactions. Create savings vaults. Join chit fund groups.' },
             ].map(({ step, title, desc }, i) => (
@@ -445,7 +445,7 @@ export default function LandingPage({ onEnterApp }: { onEnterApp: () => void }) 
           <h2 style={{ fontFamily: 'Space Grotesk, sans-serif', fontSize: 'clamp(24px,4vw,36px)', fontWeight: 800, color: '#0f1c35', textAlign: 'center', marginBottom: 8, letterSpacing: '-0.02em' }}>
             Deployed on Arc Mainnet
           </h2>
-          <p style={{ textAlign: 'center', fontSize: 14, color: '#6b7c99', marginBottom: 40 }}>Transparent, audited, and immutable. Verify any contract on the Arc explorer.</p>
+          <p style={{ textAlign: 'center', fontSize: 14, color: '#6b7c99', marginBottom: 40 }}>Verified on the Arc explorer and not upgradeable. An independent security audit is planned.</p>
         </FadeIn>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
           {CONTRACTS.map(({ name, address }, i) => (
@@ -504,10 +504,10 @@ export default function LandingPage({ onEnterApp }: { onEnterApp: () => void }) 
               <Shield size={26} color="#fff" />
             </div>
             <h3 style={{ fontFamily: 'Space Grotesk, sans-serif', fontSize: 22, fontWeight: 800, color: '#0f1c35', letterSpacing: '-0.02em' }}>
-              Security first
+              Simple and verifiable
             </h3>
             <p style={{ fontSize: 14, color: '#6b7c99', lineHeight: 1.7, maxWidth: 480 }}>
-              All contracts follow the Checks-Effects-Interactions pattern. No upgradeable proxies. No admin backdoors. The BachatVault ragequit penalty and ChitFund rotation are enforced onchain — no trust required.
+              The contracts are small, have no upgradeable proxies, and are verified on the Arc explorer so anyone can read them. The Vault's early-withdrawal fee and the chit fund's payout order are enforced by the contracts. The contract owner has limited powers, for example choosing where Vault fees go. These contracts have not yet had an independent audit.
             </p>
           </div>
         </FadeIn>
@@ -519,7 +519,7 @@ export default function LandingPage({ onEnterApp }: { onEnterApp: () => void }) 
           <h2 style={{ fontFamily: 'Space Grotesk, sans-serif', fontSize: 'clamp(28px,5vw,42px)', fontWeight: 800, color: '#0f1c35', marginBottom: 16, letterSpacing: '-0.03em' }}>
             Ready to go onchain?
           </h2>
-          <p style={{ fontSize: 16, color: '#6b7c99', marginBottom: 36 }}>No bank account. No KYC. Just your wallet and USDC.</p>
+          <p style={{ fontSize: 16, color: '#6b7c99', marginBottom: 36 }}>No bank account needed. Just your wallet and USDC.</p>
           <button
             onClick={onEnterApp}
             style={{

@@ -1346,7 +1346,7 @@ function AppMain({ onGoBack }: { onGoBack: () => void }) {
                     </div>
                   )}
                   <div className="rounded-2xl p-3 inline-block" style={{ background: 'white' }}>
-                    <QRCodeSVG value={shareLink || `https://arc-studio-7630b92000bb479e8ada5b05.vercel.app/?to=${address}`} size={180} />
+                    <QRCodeSVG value={shareLink || `https://bachatpay.xyz/?to=${address}`} size={180} />
                   </div>
                   <div style={{ marginTop: 10, color: 'rgba(255,255,255,0.7)', fontSize: 11, fontFamily: 'Space Grotesk,sans-serif' }}>
                     Scan to pay USDC on Arc
@@ -1360,11 +1360,9 @@ function AppMain({ onGoBack }: { onGoBack: () => void }) {
 
                 {/* Accepted networks */}
                 <div className="mb-3 flex flex-wrap items-center justify-center gap-1.5">
-                  <span className="text-xs font-semibold" style={{ color:textMuted }}>Accepts USDC on:</span>
+                  <span className="text-xs font-semibold" style={{ color:textMuted }}>You receive USDC on Arc. Payers can bridge in from:</span>
                   {[
-                    { name: 'Arc', color: '#3b82f6' },
                     { name: 'Base', color: '#0052ff' },
-                    { name: 'Ethereum', color: '#627eea' },
                     { name: 'Arbitrum', color: '#28a0f0' },
                     { name: 'Optimism', color: '#ff0420' },
                     { name: 'Polygon', color: '#8247e5' },
@@ -1731,7 +1729,7 @@ function AppMain({ onGoBack }: { onGoBack: () => void }) {
                   <Wallet size={32} color="white" />
                 </div>
                 <h3 className="text-xl font-bold text-center mb-2" style={{ color:textMain, fontFamily:'Space Grotesk,sans-serif' }}>Welcome to BachatPay</h3>
-                <p className="text-sm text-center mb-6 leading-relaxed" style={{ color:textMuted }}>India's first USDC payments app on Arc. Send money like GPay — but onchain, instant, and with near-zero fees.</p>
+                <p className="text-sm text-center mb-6 leading-relaxed" style={{ color:textMuted }}>A USDC payments app on Arc, built for India. Pay by QR or link, save toward goals and run chit funds, all onchain with low fees.</p>
                 <button onClick={() => setOnboardStep(2)} className="flex w-full items-center justify-center gap-2 rounded-2xl py-4 text-base font-bold text-white" style={{ background:'linear-gradient(135deg,#1d4ed8,#7c3aed)' }}>
                   Get Started <ChevronRight size={18} />
                 </button>
@@ -1776,7 +1774,7 @@ function AppMain({ onGoBack }: { onGoBack: () => void }) {
                   ➕ Add Arc Network to Wallet
                 </button>
                 <div className="rounded-xl p-3 mb-3 text-center" style={{ background:'rgba(59,130,246,0.08)', border:'1px solid rgba(59,130,246,0.15)' }}>
-                  <p className="text-xs font-semibold" style={{ color:'#1d4ed8' }}>Need USDC on Arc? Bridge from Base, Arbitrum, or Ethereum using the Bridge tab.</p>
+                  <p className="text-xs font-semibold" style={{ color:'#1d4ed8' }}>Need USDC on Arc? Bridge from Base, Arbitrum, Optimism or Polygon using the Bridge button on the Home screen.</p>
                 </div>
                 <button onClick={() => setOnboardStep(3)} className="flex w-full items-center justify-center gap-2 rounded-2xl py-4 text-base font-bold text-white" style={{ background:'linear-gradient(135deg,#0891b2,#0e7490)' }}>
                   Next <ChevronRight size={18} />
@@ -1818,7 +1816,7 @@ function AppMain({ onGoBack }: { onGoBack: () => void }) {
           <div className="w-full rounded-t-3xl p-6" style={{ ...cardStyle, maxWidth:448, margin:'0 auto' }} onClick={e => e.stopPropagation()}>
             <div className="mb-1 h-1 w-10 rounded-full mx-auto" style={{ background: dk ? 'rgba(255,255,255,0.2)' : '#d1d5db' }} />
             <h3 className="font-bold text-base mb-1 mt-2" style={{ color:textMain, fontFamily:'Space Grotesk,sans-serif' }}>Bridge USDC to Arc</h3>
-            <p className="text-xs mb-4" style={{ color:textMuted }}>Move USDC from another chain to Arc for near-zero fees</p>
+            <p className="text-xs mb-4" style={{ color:textMuted }}>Move USDC from another chain to Arc for low fees</p>
 
             <label className="text-xs font-semibold mb-2 block" style={{ color:textMuted }}>From chain</label>
             <div className="flex gap-2 mb-4 flex-wrap">
