@@ -114,6 +114,22 @@ function withAddChainFallback(provider: EIP1193Provider, chains: Chain[]): EIP11
   })
 }
 
+// ── INR rate (CoinGecko). Returns null when the rate cannot be fetched ───────────
+async function fetchInrRate(): Promise<number | null> {
+  try {
+    const res = await fetch(
+      'https://api.coingecko.com/api/v3/simple/price?ids=usd-coin&vs_currencies=inr',
+      { signal: AbortSignal.timeout(5000) },
+    )
+    if (!res.ok) return null
+    const json = await res.json() as { 'usd-coin'?: { inr?: number } }
+    const r = json['usd-coin']?.inr
+    return typeof r === 'number' && r > 0 ? r : null
+  } catch { return null }
+}
+const QUOTE_MS = 60_000          // how long a rupee quote stays locked
+const RATE_MOVE_LIMIT = 0.005    // re-quote if the rate moved more than 0.5% before sending
+
 // ── Local storage helpers ──────────────────────────────────────────────────────
 function loadHistory(): HistoryEntry[] {
   try { return JSON.parse(localStorage.getItem('bachat_history') ?? '[]') as HistoryEntry[] } catch { return [] }
@@ -363,30 +379,26 @@ function AppMain({ onGoBack }: { onGoBack: () => void }) {
     ? parseFloat(formatUnits(usdcBalance, USDC_DECIMALS)).toFixed(2)
     : onArc ? '…' : '—'
 
-  // ── Live INR rate (CoinGecko, refreshes every 60s) ───────────────────────
-  const [inrRate, setInrRate] = useState<number>(96) // fallback to current rate
+  // ── Live INR rate (refreshes every 60s). rateAt = 0 means it never loaded ─────
+  const [inrRate, setInrRate] = useState<number>(96) // placeholder only, never used until rateAt > 0
+  const [rateAt, setRateAt] = useState(0)
   const [rateAge, setRateAge] = useState<string>('')
   useEffect(() => {
     let cancelled = false
-    const fetchRate = async () => {
-      try {
-        const res = await fetch(
-          'https://api.coingecko.com/api/v3/simple/price?ids=usd-coin&vs_currencies=inr',
-          { signal: AbortSignal.timeout(5000) }
-        )
-        const json = await res.json() as { 'usd-coin': { inr: number } }
-        if (!cancelled && json['usd-coin']?.inr) {
-          setInrRate(json['usd-coin'].inr)
-          setRateAge(new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }))
-        }
-      } catch { /* keep fallback */ }
+    const load = async () => {
+      const r = await fetchInrRate()
+      if (cancelled || !r) return
+      setInrRate(r)
+      setRateAt(Date.now())
+      setRateAge(new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }))
     }
-    void fetchRate()
-    const id = setInterval(() => void fetchRate(), 60_000)
+    void load()
+    const id = setInterval(() => void load(), 60_000)
     return () => { cancelled = true; clearInterval(id) }
   }, [])
 
   const toInr = (usdc: string | number) => {
+    if (!rateAt) return '' // never show a made-up rupee value
     const n = typeof usdc === 'string' ? parseFloat(usdc) : usdc
     if (isNaN(n)) return ''
     return `₹${(n * inrRate).toFixed(2)}`
@@ -562,7 +574,50 @@ function AppMain({ onGoBack }: { onGoBack: () => void }) {
   const [payStep, setPayStep] = useState<'idle' | 'sending' | 'done'>('idle')
   const [payHash, setPayHash] = useState<`0x${string}` | undefined>()
   const [payInrMode, setPayInrMode] = useState(true)
-  const [payInrAmount, setPayInrAmount] = useState('')
+  const [payInrAmount, setPayInrAmount] = useState(() => new URLSearchParams(window.location.search).get('inr') ?? '')
+  // Rate lock: the rupee rate is frozen for 60s while the payer reviews, then refreshed
+  const [quote, setQuote] = useState<{ rate: number; at: number } | null>(null)
+  const [quoteLeft, setQuoteLeft] = useState(0)
+  const [quoteStale, setQuoteStale] = useState(false)
+  const lastRefreshTry = useRef(0)
+
+  useEffect(() => {
+    if (!payInrMode || !payInrAmount) return
+    const inr = parseFloat(payInrAmount)
+    if (!(inr > 0)) return
+    let busy = false
+    const tick = async () => {
+      if (busy) return
+      const now = Date.now()
+      if (!quote) {
+        // First lock (for example when opened from a request link with a rupee amount)
+        if (rateAt > 0) {
+          setQuote({ rate: inrRate, at: now })
+          setQuoteLeft(QUOTE_MS / 1000)
+          setPayAmount((inr / inrRate).toFixed(4))
+        }
+        return
+      }
+      const left = Math.max(0, Math.ceil((quote.at + QUOTE_MS - now) / 1000))
+      setQuoteLeft(left)
+      if (left > 0) return
+      if (now - lastRefreshTry.current < 10_000) return
+      lastRefreshTry.current = now
+      busy = true
+      const r = await fetchInrRate()
+      busy = false
+      if (!r) { setQuoteStale(true); return }
+      setInrRate(r)
+      setRateAt(Date.now())
+      setQuote({ rate: r, at: Date.now() })
+      setQuoteLeft(QUOTE_MS / 1000)
+      setQuoteStale(false)
+      setPayAmount((inr / r).toFixed(4))
+      toast(`Rate updated: 1 USDC = ₹${r.toFixed(2)}`)
+    }
+    const id = setInterval(() => void tick(), 1000)
+    return () => clearInterval(id)
+  }, [payInrMode, payInrAmount, quote, inrRate, rateAt])
 
   // ── Gas estimate ───────────────────────────────────────────────────────────
   const [gasEst, setGasEst] = useState<string>('')
@@ -605,6 +660,29 @@ function AppMain({ onGoBack }: { onGoBack: () => void }) {
   const handlePay = useCallback(async () => {
     if (!address || !isAddress(payTo) || !payAmount) return
     if (chainId !== ARC_CHAIN_ID) { await switchChainAsync({ chainId: ARC_CHAIN_ID }); return }
+    if (payInrMode && payInrAmount) {
+      // Re-check the live rate right before sending so the merchant gets the right rupee value
+      setPayStep('sending')
+      const inr = parseFloat(payInrAmount)
+      const locked = quote?.rate ?? inrRate
+      const fresh = await fetchInrRate()
+      if (!fresh) {
+        toast.error('Could not confirm the rupee rate. Try again, or switch to USDC.')
+        setPayStep('idle')
+        return
+      }
+      if (Math.abs(fresh - locked) / locked > RATE_MOVE_LIMIT) {
+        setInrRate(fresh)
+        setRateAt(Date.now())
+        setQuote({ rate: fresh, at: Date.now() })
+        setQuoteLeft(QUOTE_MS / 1000)
+        setQuoteStale(false)
+        setPayAmount((inr / fresh).toFixed(4))
+        toast(`The rate moved to ₹${fresh.toFixed(2)} per USDC. Check the new amount and tap Pay again.`)
+        setPayStep('idle')
+        return
+      }
+    }
     try {
       setPayStep('sending')
       const hash = await transferUsdc({
@@ -619,9 +697,9 @@ function AppMain({ onGoBack }: { onGoBack: () => void }) {
       toast.error((e as Error).message?.slice(0, 80) ?? 'Payment failed')
       setPayStep('idle')
     }
-  }, [address, payTo, payAmount, chainId, switchChainAsync, transferUsdc])
+  }, [address, payTo, payAmount, chainId, switchChainAsync, transferUsdc, payInrMode, payInrAmount, quote, inrRate])
 
-  const resetPay = () => { setPayStep('idle'); setPayTo(''); setPayAmount(''); setPayNote(''); setPayHash(undefined); setPayInrAmount('') }
+  const resetPay = () => { setPayStep('idle'); setPayTo(''); setPayAmount(''); setPayNote(''); setPayHash(undefined); setPayInrAmount(''); setQuote(null); setQuoteStale(false) }
 
   // ── QR Scanner ────────────────────────────────────────────────────────────
   const [scanning, setScanning] = useState(false)
@@ -644,9 +722,11 @@ function AppMain({ onGoBack }: { onGoBack: () => void }) {
             const url = new URL(text)
             const to = url.searchParams.get('to')
             const amt = url.searchParams.get('amount')
+            const inr = url.searchParams.get('inr')
             const note = url.searchParams.get('note')
             if (to && isAddress(to)) setPayTo(to)
-            if (amt) setPayAmount(amt)
+            if (inr) { setPayInrMode(true); setPayInrAmount(inr); setPayAmount(''); setQuote(null) }
+            else if (amt) { setPayInrAmount(''); setQuote(null); setPayAmount(amt) }
             if (note) setPayNote(note)
           } catch {
             if (isAddress(text)) setPayTo(text)
@@ -675,6 +755,8 @@ function AppMain({ onGoBack }: { onGoBack: () => void }) {
 
   // ── Receive / QR tab ──────────────────────────────────────────────────────
   const [receiveAmount, setReceiveAmount] = useState('')
+  const [receiveInrMode, setReceiveInrMode] = useState(true)
+  const [receiveInr, setReceiveInr] = useState('')
   const [shareLink, setShareLink] = useState('')
   const [shopName, setShopName] = useState(() => localStorage.getItem('bachat_shopName') ?? '')
   const qrCardRef = useRef<HTMLDivElement>(null)
@@ -687,7 +769,7 @@ function AppMain({ onGoBack }: { onGoBack: () => void }) {
     const svgData = new XMLSerializer().serializeToString(svg)
     const W = 300, pad = 28
     const nameH = shopName ? 56 : 0
-    const amtH = receiveAmount ? 32 : 0
+    const amtH = (receiveInrMode ? receiveInr : receiveAmount) ? 32 : 0
     const qSize = W - pad * 2
     const H = pad + nameH + qSize + 32 + amtH + pad
     const canvas = document.createElement('canvas')
@@ -726,7 +808,11 @@ function AppMain({ onGoBack }: { onGoBack: () => void }) {
       ctx.fillText('Scan to pay USDC on Arc · BachatPay', W / 2, y + 20)
       y += 32
       // Amount
-      if (receiveAmount) {
+      if (receiveInrMode && receiveInr) {
+        ctx.font = '700 14px Arial, sans-serif'
+        ctx.fillStyle = 'white'
+        ctx.fillText(`Pay ₹${receiveInr} in USDC`, W / 2, y + 16)
+      } else if (!receiveInrMode && receiveAmount) {
         ctx.font = '700 14px Arial, sans-serif'
         ctx.fillStyle = 'white'
         ctx.fillText(`₹${(parseFloat(receiveAmount) * inrRate).toFixed(0)}  ·  $${receiveAmount} USDC`, W / 2, y + 16)
@@ -738,7 +824,7 @@ function AppMain({ onGoBack }: { onGoBack: () => void }) {
       toast.success('QR downloaded!')
     }
     img.src = url
-  }, [shopName, receiveAmount, inrRate])
+  }, [shopName, receiveAmount, receiveInr, receiveInrMode, inrRate])
 
   const handlePrintQR = useCallback(() => {
     const card = qrCardRef.current
@@ -764,8 +850,12 @@ function AppMain({ onGoBack }: { onGoBack: () => void }) {
 
   useEffect(() => {
     if (!address) return
-    void buildShareLink(`/?to=${address}${receiveAmount ? `&amount=${receiveAmount}` : ''}`).then(setShareLink)
-  }, [address, receiveAmount])
+    // A rupee request carries the rupee amount, so the payer's app locks a fresh rate when paying
+    const qs = receiveInrMode
+      ? (receiveInr ? `&inr=${receiveInr}` : '')
+      : (receiveAmount ? `&amount=${receiveAmount}` : '')
+    void buildShareLink(`/?to=${address}${qs}`).then(setShareLink)
+  }, [address, receiveAmount, receiveInr, receiveInrMode])
 
   const handleShare = useCallback(async () => {
     if (!shareLink) return
@@ -780,9 +870,10 @@ function AppMain({ onGoBack }: { onGoBack: () => void }) {
 
   const handleWhatsApp = useCallback(() => {
     if (!shareLink) return
-    const msg = encodeURIComponent(`Pay me ${receiveAmount ? `$${receiveAmount} USDC` : 'USDC'} via BachatPay: ${shareLink}`)
+    const ask = receiveInrMode ? (receiveInr ? `₹${receiveInr}` : 'USDC') : (receiveAmount ? `$${receiveAmount} USDC` : 'USDC')
+    const msg = encodeURIComponent(`Pay me ${ask} via BachatPay: ${shareLink}`)
     window.open(`https://wa.me/?text=${msg}`, '_blank')
-  }, [shareLink, receiveAmount])
+  }, [shareLink, receiveAmount, receiveInr, receiveInrMode])
 
   // ── Split bill ────────────────────────────────────────────────────────────
   const [splitTotal, setSplitTotal] = useState('')
@@ -932,7 +1023,7 @@ function AppMain({ onGoBack }: { onGoBack: () => void }) {
                     <div className="flex items-center gap-2 mt-2">
                       <span className="text-lg font-semibold tabular-nums" style={{ color:'rgba(255,255,255,0.8)' }}>{toInr(balanceDisplay)}</span>
                       <span className="text-xs px-2 py-0.5 rounded-full" style={{ background:'rgba(255,255,255,0.1)', color:'rgba(255,255,255,0.55)' }}>
-                        1 USDC = ₹{inrRate.toFixed(2)}{rateAge ? ` · ${rateAge}` : ''}
+                        {rateAt ? `1 USDC = ₹${inrRate.toFixed(2)}${rateAge ? ` · ${rateAge}` : ''}` : 'Rate unavailable'}
                       </span>
                     </div>
                   )}
@@ -1177,7 +1268,7 @@ function AppMain({ onGoBack }: { onGoBack: () => void }) {
                   <div className="rounded-xl p-3">
                     <div className="flex items-center justify-between mb-2">
                       <label className="text-sm font-bold" style={{ color:textMain }}>{payInrMode ? '₹ Enter amount in Rupees' : '$ Enter amount in USDC'}</label>
-                      <button onClick={() => { setPayInrMode(m => !m); setPayInrAmount(''); setPayAmount('') }}
+                      <button onClick={() => { setPayInrMode(m => !m); setPayInrAmount(''); setPayAmount(''); setQuote(null); setQuoteStale(false) }}
                         className="flex items-center gap-1 text-xs font-bold px-3 py-1.5 rounded-full"
                         style={{ background: payInrMode ? 'rgba(59,130,246,0.15)' : 'rgba(34,197,94,0.15)', color: payInrMode ? '#1d4ed8' : '#16a34a', border: payInrMode ? '1px solid rgba(59,130,246,0.3)' : '1px solid rgba(34,197,94,0.3)' }}>
                         {payInrMode ? '$ Switch to USDC' : '₹ Switch to INR'}
@@ -1189,7 +1280,15 @@ function AppMain({ onGoBack }: { onGoBack: () => void }) {
                           <span className="text-2xl font-bold" style={{ color: textMuted }}>₹</span>
                           <input
                             value={payInrAmount}
-                            onChange={e => { setPayInrAmount(e.target.value); setPayAmount(inrRate > 0 ? (parseFloat(e.target.value || '0') / inrRate).toFixed(4) : '') }}
+                            onChange={e => {
+                              const v = e.target.value
+                              setPayInrAmount(v)
+                              if (!v) { setQuote(null); setQuoteStale(false); setPayAmount(''); return }
+                              const q = quote ?? (rateAt > 0 ? { rate: inrRate, at: Date.now() } : null)
+                              if (q && !quote) { setQuote(q); setQuoteLeft(QUOTE_MS / 1000) }
+                              const n = parseFloat(v)
+                              setPayAmount(q && n > 0 ? (n / q.rate).toFixed(4) : '')
+                            }}
                             placeholder="25"
                             type="number"
                             inputMode="decimal"
@@ -1202,7 +1301,11 @@ function AppMain({ onGoBack }: { onGoBack: () => void }) {
                             ? <p className="text-sm font-semibold" style={{ color:'#1d4ed8' }}>= ${parseFloat(payAmount).toFixed(4)} USDC</p>
                             : <p className="text-xs" style={{ color:textMuted }}>Enter ₹ amount above</p>
                           }
-                          <p className="text-xs" style={{ color:textMuted }}>1 USDC = ₹{inrRate.toFixed(0)}</p>
+                          {!rateAt
+                            ? <p className="text-xs font-semibold" style={{ color:'#b45309' }}>Live rate unavailable</p>
+                            : quote
+                              ? <p className="text-xs" style={{ color: quoteStale ? '#b45309' : textMuted }}>{quoteStale ? 'Rate expired, refreshing…' : `Rate locked ₹${quote.rate.toFixed(2)} · ${quoteLeft}s`}</p>
+                              : <p className="text-xs" style={{ color:textMuted }}>1 USDC = ₹{inrRate.toFixed(2)}</p>}
                         </div>
                       </>
                     ) : (
@@ -1227,7 +1330,7 @@ function AppMain({ onGoBack }: { onGoBack: () => void }) {
                 {/* Quick chips */}
                 <div className="flex gap-2 mb-3 flex-wrap">
                   {QUICK_AMOUNTS.map(a => (
-                    <button key={a} onClick={() => setPayAmount(a)}
+                    <button key={a} onClick={() => { setPayInrMode(false); setPayInrAmount(''); setQuote(null); setQuoteStale(false); setPayAmount(a) }}
                       className="rounded-full px-3 py-1.5 text-xs font-semibold transition active:scale-95"
                       style={payAmount === a
                         ? { background:'#1d4ed8', color:'white' }
@@ -1283,13 +1386,18 @@ function AppMain({ onGoBack }: { onGoBack: () => void }) {
                 {/* Pay button */}
                 <button
                   onClick={() => void handlePay()}
-                  disabled={!isConnected || !onArc || !isAddress(payTo) || !payAmount || payStep === 'sending'}
+                  disabled={!isConnected || !onArc || !isAddress(payTo) || !payAmount || payStep === 'sending' || (payInrMode && !!payInrAmount && (!rateAt || quoteStale))}
                   className="bp-pay-btn flex w-full items-center justify-center gap-2 rounded-2xl py-4 text-base font-bold text-white disabled:opacity-50"
                   style={{ minHeight:56 }}>
                   {payStep === 'sending'
                     ? <><Loader2 size={18} className="animate-spin" /> Sending…</>
                     : <><Send size={18} /> Pay {payAmount ? `$${payAmount}` : ''} USDC</>}
                 </button>
+                {payInrMode && payInrAmount && (!rateAt || quoteStale) && (
+                  <p className="text-center text-xs mt-2 font-semibold" style={{ color:'#b45309' }}>
+                    The live rupee rate is unavailable right now. Try again in a moment, or switch to USDC to pay.
+                  </p>
+                )}
                 {/* Hint under pay button */}
                 {isConnected && onArc && (!isAddress(payTo) || !payAmount) && (
                   <p className="text-center text-xs mt-2" style={{ color:textMuted }}>
@@ -1351,9 +1459,14 @@ function AppMain({ onGoBack }: { onGoBack: () => void }) {
                   <div style={{ marginTop: 10, color: 'rgba(255,255,255,0.7)', fontSize: 11, fontFamily: 'Space Grotesk,sans-serif' }}>
                     Scan to pay USDC on Arc
                   </div>
-                  {receiveAmount && (
+                  {receiveInrMode && receiveInr && (
                     <div style={{ marginTop: 4, color: 'white', fontSize: 15, fontWeight: 700, fontFamily: 'Space Grotesk,sans-serif' }}>
-                      ₹{(parseFloat(receiveAmount) * inrRate).toFixed(0)} · ${receiveAmount} USDC
+                      Pay ₹{receiveInr} in USDC
+                    </div>
+                  )}
+                  {!receiveInrMode && receiveAmount && (
+                    <div style={{ marginTop: 4, color: 'white', fontSize: 15, fontWeight: 700, fontFamily: 'Space Grotesk,sans-serif' }}>
+                      {toInr(receiveAmount)} · ${receiveAmount} USDC
                     </div>
                   )}
                 </div>
@@ -1376,31 +1489,46 @@ function AppMain({ onGoBack }: { onGoBack: () => void }) {
 
                 <p className="text-xs font-mono mb-4 px-2 break-all" style={{ color:textMuted }}>{address}</p>
 
-                {/* Request amount */}
+                {/* Request amount (rupees by default, rate is locked on the payer's side) */}
                 <div className="mb-4 text-left" style={innerStyle}>
                   <div className="rounded-xl p-3">
-                    <label className="text-xs font-semibold mb-1 block" style={{ color:textMuted }}>Request amount (optional)</label>
+                    <div className="flex items-center justify-between mb-1">
+                      <label className="text-xs font-semibold block" style={{ color:textMuted }}>
+                        {receiveInrMode ? 'Request amount in rupees (optional)' : 'Request amount in USDC (optional)'}
+                      </label>
+                      <button
+                        onClick={() => { setReceiveInrMode(m => !m); setReceiveInr(''); setReceiveAmount('') }}
+                        className="text-xs font-bold px-2.5 py-1 rounded-full"
+                        style={{ background:'rgba(59,130,246,0.12)', color:'#1d4ed8' }}>
+                        {receiveInrMode ? '$ Use USDC' : '₹ Use rupees'}
+                      </button>
+                    </div>
                     <input
-                      value={receiveAmount}
-                      onChange={e => setReceiveAmount(e.target.value)}
-                      placeholder="0.00"
+                      value={receiveInrMode ? receiveInr : receiveAmount}
+                      onChange={e => receiveInrMode ? setReceiveInr(e.target.value) : setReceiveAmount(e.target.value)}
+                      placeholder={receiveInrMode ? '100' : '0.00'}
                       type="number"
                       inputMode="decimal"
                       className="w-full bg-transparent text-xl font-bold outline-none tabular-nums"
                       style={{ color:textMain, fontFamily:'Space Grotesk,sans-serif' }}
                     />
+                    {receiveInrMode && receiveInr && (
+                      <p className="text-xs mt-1" style={{ color:textMuted }}>
+                        The payer's app locks a fresh USDC rate when they pay, so you receive about ₹{receiveInr} in USDC.
+                      </p>
+                    )}
                   </div>
                 </div>
 
                 {/* Quick receive chips */}
                 <div className="flex gap-2 mb-4 justify-center flex-wrap">
-                  {QUICK_AMOUNTS.map(a => (
-                    <button key={a} onClick={() => setReceiveAmount(a)}
+                  {(receiveInrMode ? ['50', '100', '500', '1000'] : QUICK_AMOUNTS).map(a => (
+                    <button key={a} onClick={() => receiveInrMode ? setReceiveInr(a) : setReceiveAmount(a)}
                       className="rounded-full px-3 py-1.5 text-xs font-semibold"
-                      style={receiveAmount === a
+                      style={(receiveInrMode ? receiveInr : receiveAmount) === a
                         ? { background:'#1d4ed8', color:'white' }
                         : { background:'rgba(59,130,246,0.1)', color:'#1d4ed8' }}>
-                      ${a}
+                      {receiveInrMode ? `₹${a}` : `$${a}`}
                     </button>
                   ))}
                 </div>
