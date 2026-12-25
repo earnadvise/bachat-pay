@@ -27,7 +27,12 @@ const card: React.CSSProperties = {
 }
 const field: React.CSSProperties = { background: 'rgba(255,255,255,0.6)', border: '1px solid rgba(0,0,0,0.1)', color: '#0f1c35' }
 
-const fmt = (raw: bigint) => parseFloat(formatUnits(raw, USDC_DECIMALS)).toFixed(2)
+/** Exact USDC amount for display: two decimals from $1 up, and up to six (trimmed) below $1 so small fees never round to $0.00 */
+const fmt = (raw: bigint) => {
+  if (raw >= 1_000_000n) return parseFloat(formatUnits(raw, USDC_DECIMALS)).toFixed(2)
+  const [whole, frac = ''] = formatUnits(raw, USDC_DECIMALS).split('.')
+  return `${whole}.${frac.padEnd(2, '0')}`
+}
 const fmtDate = (ts: number) => new Date(ts * 1000).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })
 const errText = (e: unknown) => {
   const x = e as { shortMessage?: string; message?: string }

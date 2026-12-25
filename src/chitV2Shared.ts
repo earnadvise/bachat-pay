@@ -5,7 +5,12 @@ export const USDC = '0x3600000000000000000000000000000000000000' as const
 export const USDC_DECIMALS = 6
 export const EXPLORER = 'https://explorer.arc.io'
 
-export const fmt = (raw: bigint) => parseFloat(formatUnits(raw, USDC_DECIMALS)).toFixed(2)
+/** Exact USDC amount for display: two decimals from $1 up, and up to six (trimmed) below $1 so small fees never round to $0.00 */
+export const fmt = (raw: bigint) => {
+  if (raw >= 1_000_000n) return parseFloat(formatUnits(raw, USDC_DECIMALS)).toFixed(2)
+  const [whole, frac = ''] = formatUnits(raw, USDC_DECIMALS).split('.')
+  return `${whole}.${frac.padEnd(2, '0')}`
+}
 
 export const errText = (e: unknown) => {
   const x = e as { shortMessage?: string; message?: string }
