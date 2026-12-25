@@ -1,23 +1,37 @@
-# BachatPay — Trustless Pay-Per-Call API Gateway on Arc
+# BachatPay
 
-A trustless onchain API gateway where any wallet (or AI agent) pays a small USDC amount to register a request onchain. Services listening to `CallPaid` events can fulfil those requests automatically. Demonstrates software-to-software micropayments on Arc, where USDC is the native gas token.
+A USDC payments and savings app on Arc mainnet, built for India. Enter amounts in rupees, pay or get paid by QR code or link, save toward goals, and run group savings committees (chit funds), all onchain. Live at [bachatpay.xyz](https://bachatpay.xyz).
 
 Built with [Arc Studio](https://studio.arc.io)
 
+## What it does
+
+- **Payments:** send USDC to any wallet. Type the amount in rupees; the app locks the rupee rate for 60 seconds and re-checks it just before sending. Pay by QR code, wallet address or payment link.
+- **Get paid:** show or print a QR code for your shop, and optionally request a fixed rupee amount.
+- **Savings goals (Vault):** save toward a named goal with an optional target and unlock date. A 2% fee applies only if you withdraw before your unlock date. The exact fee is shown before you withdraw.
+- **Committees (chit funds):** a group saves together in rounds. Each member locks a joining deposit that covers missed payments and is returned at the end. The pot goes to each member in turn.
+- **Bridge:** move USDC to Arc from Base, Arbitrum, Optimism or Polygon.
+- **History, contacts and bill splitting**, with a dark mode and an installable phone app (PWA).
+
+Earlier versions of the Vault and committee contracts stay available under "Older" in each tab, so existing savings remain reachable.
+
+## Status
+
+Early stage. The contracts are deployed on Arc mainnet and verified on the Arc explorer. They have unit tests but have not had an independent security audit. Use small amounts.
+
 ## Tech stack
 
-- **Frontend**: React 18, Vite, TypeScript, Tailwind CSS
-- **Web3**: wagmi v2, viem v2, ConnectKit
-- **Smart contract**: Solidity 0.8.28, Foundry, deployed to Arc Testnet and Arc mainnet
-- **Chain**: Arc Testnet (Chain ID 5042002) / Arc mainnet (Chain ID 5042)
-- **Token**: USDC (6 decimals ERC-20, native gas on Arc)
+- React, Vite, TypeScript, Tailwind CSS
+- wagmi, viem, ConnectKit
+- Solidity, Foundry
+- Circle App Kit (bridging); USDC on Arc mainnet (chain ID 5042)
 
 ## Development
 
 ### Prerequisites
 
-- [Bun](https://bun.sh) v1+
-- [Foundry](https://getfoundry.sh) (for contract work)
+- [Bun](https://bun.sh) v1 or later
+- [Foundry](https://getfoundry.sh) (only for contract work)
 
 ### Install
 
@@ -27,36 +41,25 @@ bun install
 
 ### Environment variables
 
-| Variable | Purpose | Required outside Arc Studio |
+| Variable | Purpose | Required |
 |---|---|---|
-| `RPC_PROXY_BASE_URL` | Arc Studio RPC proxy base URL | Optional (falls back to public RPC) |
-| `RPC_PROXY_TOKEN` | Arc Studio RPC proxy auth token | Optional |
-| `RPC_PROXY_CHAINS` | Comma-separated proxy chain keys | Optional |
+| `VITE_WC_PROJECT_ID` | WalletConnect project ID for mobile wallet connections | Optional (a default is built in) |
+| `VITE_CLIENT_KEY` | Circle client key | Optional |
+| `VITE_CLIENT_URL` | Circle client URL | Optional |
 
-### Run
-
-```bash
-bun run dev
-```
-
-### Build
+### Run, build and check
 
 ```bash
-bun run build
+bun run dev          # start the app
+bun run build        # production build
+bun run check        # lint and type check
 ```
 
-### Contract build & test
+### Contracts
 
 ```bash
 bun run contracts:build   # forge build
 bun run contracts:test    # forge test
 ```
 
-## What it does
-
-1. A user connects their wallet and types a request description (e.g. "Get current BTC/USD price").
-2. They approve $0.10 USDC allowance to the contract, then pay.
-3. The `NanoPayGateway` contract records the call onchain and emits a `CallPaid(caller, callId, amount, requestData)` event.
-4. Any off-chain service or AI agent watching for that event can fulfil the request and respond.
-
-This makes every API call verifiable, tamper-proof, and payable without an API key or traditional billing relationship.
+Contract sources are in `contracts/`. The second-generation contracts (`BachatVaultV2`, `ChitFundV2`) have design notes next to them.

@@ -146,7 +146,7 @@ export default function VaultTab({ toInr }: Props) {
       <div className="flex items-center justify-between">
         <div>
           <h2 className="text-lg font-bold" style={{ color: '#0f1c35' }}>Bachat Vault</h2>
-          <p className="text-xs" style={{ color: '#6b7c99' }}>Goal-based savings. Early exit = 2% penalty.</p>
+          <p className="text-xs" style={{ color: '#6b7c99' }}>First version: 2% fee unless your date AND target are both met.</p>
         </div>
         <button
           onClick={() => setView(v => v === 'list' ? 'create' : 'list')}
@@ -192,7 +192,7 @@ export default function VaultTab({ toInr }: Props) {
           )}
           <div className="flex items-center gap-2 p-3 rounded-xl" style={{ background: 'rgba(251,191,36,0.12)', border: '1px solid rgba(251,191,36,0.3)' }}>
             <AlertTriangle size={14} style={{ color: '#d97706' }} />
-            <p className="text-xs" style={{ color: '#92400e' }}>Withdrawing before goal = 2% ragequit penalty</p>
+            <p className="text-xs" style={{ color: '#92400e' }}>First version rule: if your target is not reached, a 2% fee applies even after the unlock date.</p>
           </div>
           <button
             onClick={() => void handleCreate()}
@@ -340,7 +340,7 @@ function VaultRow({ vaultId, toInr, writeContractAsync, explorer, chainId }: Vau
         </div>
       )}
       {!goalMet && vault.balance > 0n && (
-        <p className="text-xs" style={{ color: '#d97706' }}>Early withdrawal = 2% penalty · {toInr(parseFloat(balance) * 0.02)} goes to community pool</p>
+        <p className="text-xs" style={{ color: '#d97706' }}>Early withdrawal = 2% penalty · {toInr(parseFloat(balance) * 0.02)} goes to the BachatPay fee wallet</p>
       )}
       <button
         onClick={() => void handleWithdraw()}
