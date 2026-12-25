@@ -7,9 +7,9 @@ import { createConfig, http } from 'wagmi'
 import { mainnet } from 'wagmi/chains'
 import { arc } from 'viem/chains'
 import { injected, walletConnect, coinbaseWallet, safe } from 'wagmi/connectors'
-import { registerChain } from './tracing'
 
-registerChain(arc.id, arc.rpcUrls.default.http[0])
+// Development only: tell Arc Studio's debug panel which RPC belongs to Arc (not loaded in production)
+if (import.meta.env.DEV) void import('./tracing').then(m => m.registerChain(arc.id, arc.rpcUrls.default.http[0]))
 
 // Free public WalletConnect project ID — enables Trust Wallet, Rainbow,
 // MetaMask mobile, Uniswap, Zerion, 1inch, and 400+ more mobile wallets

@@ -11,7 +11,7 @@ import { ConnectKitButton, useModal } from 'connectkit'
 import {
   useAccount, useChainId, useSwitchChain,
   useReadContract, useWriteContract, useWaitForTransactionReceipt,
-  useConnectorClient, useConnect, useConnectors, useConfig,
+  useConnectorClient, useConnect, useConnectors, useConfig, useAccountEffect,
 } from 'wagmi'
 import { getAccount, reconnect as reconnectWallet } from 'wagmi/actions'
 import { erc20Abi, parseUnits, formatUnits, isAddress } from 'viem'
@@ -291,15 +291,35 @@ function OpenInWallet({ dk, textMain, textMuted }: { dk: boolean; textMain: stri
 // ── Root component — routes between landing and app ───────────────────────────
 export default function App() {
   const wagmiConfig = useConfig()
+  const { connectAsync: connectWallet } = useConnect()
 
-  // Safety net: if the wallet was not restored after a refresh (some extensions
-  // announce themselves late), try once more. Respects an explicit disconnect.
+  // Remember which wallet was connected. Forget it when the wallet is disconnected
+  // on purpose (from the app or from the wallet itself), so we never reconnect by force.
+  useAccountEffect({
+    onConnect({ connector }) { try { localStorage.setItem('bachat_last_wallet', connector.id) } catch { /* storage blocked */ } },
+    onDisconnect() { try { localStorage.removeItem('bachat_last_wallet') } catch { /* storage blocked */ } },
+  })
+
+  // Safety net after a refresh: some extensions announce themselves late, so the first restore can
+  // miss. Retry wagmi's own restore, then reconnect to the remembered wallet if it is still
+  // authorized for this site (no pop-up is shown in that case).
   useEffect(() => {
-    const t = setTimeout(() => {
-      if (getAccount(wagmiConfig).status === 'disconnected') void reconnectWallet(wagmiConfig)
-    }, 1500)
-    return () => clearTimeout(t)
-  }, [wagmiConfig])
+    const timers = [1500, 4000].map(ms => setTimeout(() => {
+      if (getAccount(wagmiConfig).status !== 'disconnected') return
+      void reconnectWallet(wagmiConfig)
+      const id = (() => { try { return localStorage.getItem('bachat_last_wallet') } catch { return null } })()
+      const connector = id ? wagmiConfig.connectors.find(c => c.id === id) : undefined
+      if (!connector) return
+      void (async () => {
+        try {
+          if (getAccount(wagmiConfig).status !== 'disconnected') return
+          if (connector.isAuthorized && !(await connector.isAuthorized())) return
+          await connectWallet({ connector })
+        } catch { /* wallet locked or request declined: stay disconnected */ }
+      })()
+    }, ms))
+    return () => timers.forEach(clearTimeout)
+  }, [wagmiConfig, connectWallet])
 
   const [showLanding, setShowLanding] = useState(() => {
     // Payment links go straight to the pay screen
