@@ -152,6 +152,7 @@ export default function ChitFundV2Tab({ toInr, darkMode, resolveLabel: resolveLa
             <label className="text-xs font-medium mb-1 block" style={{ color: t.muted }}>Each member pays, every round (USDC)</label>
             <input className={input} style={t.field} placeholder="10" type="number" inputMode="decimal" min="0" value={contribution} onChange={e => setContribution(e.target.value)} />
             {contributionOk && toInr(contribution) && <p className="text-xs mt-1" style={{ color: t.muted }}>{toInr(contribution)} per member, per round</p>}
+            {contributionOk && n >= 2 && <p className="text-xs mt-1 font-semibold" style={{ color: t.text }}>Pot each round: ${(parseFloat(contribution) * n).toFixed(2)} USDC{toInr(parseFloat(contribution) * n) ? ` (${toInr(parseFloat(contribution) * n)})` : ''} ({n} members x ${contribution})</p>}
           </div>
           <div>
             <label className="text-xs font-medium mb-1 block" style={{ color: t.muted }}>Members' wallet addresses (you are member 1)</label>
