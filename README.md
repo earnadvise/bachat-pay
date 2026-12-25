@@ -13,7 +13,7 @@ Built with [Arc Studio](https://studio.arc.io)
 - **Bridge:** move USDC to Arc from Base, Arbitrum, Optimism or Polygon.
 - **History, contacts and bill splitting**, with a dark mode and an installable phone app (PWA).
 
-Earlier versions of the Vault and committee contracts stay available under "Older" in each tab, so existing savings remain reachable.
+The first versions of the Vault and committee contracts were replaced by the current ones. They hold no funds, and their code stays in the repository for reference.
 
 ## Status
 

@@ -28,8 +28,6 @@ import { QRCodeSVG } from 'qrcode.react'
 import { Html5Qrcode } from 'html5-qrcode'
 import { buildShareLink } from './lib/share'
 import { lazy, Suspense } from 'react'
-const VaultTab = lazy(() => import('./VaultTab'))
-const ChitFundTab = lazy(() => import('./ChitFundTab'))
 const VaultTabV2 = lazy(() => import('./VaultTabV2'))
 const ChitFundV2Tab = lazy(() => import('./ChitFundV2Tab'))
 import { AppKit } from '@circle-fin/app-kit'
@@ -156,19 +154,6 @@ function shortAddr(addr: string) {
 }
 function fmtDate(ts: number) {
   return new Date(ts).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
-}
-
-// ── Switch between the new contracts and the older ones ─────────────────────────
-function VersionToggle({ value, onChange, dark }: { value: 'new' | 'old'; onChange: (v: 'new' | 'old') => void; dark: boolean }) {
-  const base = 'flex-1 py-2 text-xs font-bold rounded-lg transition'
-  const on = { background: dark ? 'rgba(255,255,255,0.14)' : 'white', color: dark ? '#e8eefc' : '#1d4ed8', boxShadow: '0 1px 4px rgba(0,0,0,0.12)' }
-  const off = { background: 'transparent', color: dark ? '#9fb0d0' : '#6b7c99' }
-  return (
-    <div className="flex gap-1 p-1 rounded-xl mb-3" style={{ background: dark ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.05)' }}>
-      <button className={base} style={value === 'new' ? on : off} onClick={() => onChange('new')}>New</button>
-      <button className={base} style={value === 'old' ? on : off} onClick={() => onChange('old')}>Older (first version)</button>
-    </div>
-  )
 }
 
 // ── Per-tab "how it works" intro ───────────────────────────────────────────────
@@ -584,10 +569,6 @@ function AppMain({ onGoBack }: { onGoBack: () => void }) {
   const [recentAddrs, setRecentAddrs] = useState<string[]>(() => {
     try { return JSON.parse(localStorage.getItem('bachat_recents') ?? '[]') as string[] } catch { return [] }
   })
-
-  // ── Which version of Vault / Committee to show (new contracts by default) ──
-  const [vaultVer, setVaultVer] = useState<'new' | 'old'>('new')
-  const [chitVer, setChitVer] = useState<'new' | 'old'>('new')
 
   // ── Pay tab ───────────────────────────────────────────────────────────────
   const [payTo, setPayTo] = useState(() => new URLSearchParams(window.location.search).get('to') ?? '')
@@ -1763,10 +1744,10 @@ function AppMain({ onGoBack }: { onGoBack: () => void }) {
         )}
 
         {/* ── VAULT TAB ── */}
-        {tab === 'vault' && <><VersionToggle value={vaultVer} onChange={setVaultVer} dark={darkMode} /><Suspense fallback={<div className="flex justify-center py-16"><Loader2 className="animate-spin text-blue-500" size={32} /></div>}>{vaultVer === 'new' ? <VaultTabV2 toInr={toInr} /> : <VaultTab toInr={toInr} />}</Suspense></>}
+        {tab === 'vault' && <Suspense fallback={<div className="flex justify-center py-16"><Loader2 className="animate-spin text-blue-500" size={32} /></div>}><VaultTabV2 toInr={toInr} /></Suspense>}
 
         {/* ── CHIT FUND TAB ── */}
-        {tab === 'chit' && <><VersionToggle value={chitVer} onChange={setChitVer} dark={darkMode} /><Suspense fallback={<div className="flex justify-center py-16"><Loader2 className="animate-spin text-blue-500" size={32} /></div>}>{chitVer === 'new' ? <ChitFundV2Tab toInr={toInr} darkMode={darkMode} resolveLabel={(a: string) => resolveLabel(a, contacts, favs)} /> : <ChitFundTab toInr={toInr} darkMode={darkMode} resolveLabel={(a: string) => resolveLabel(a, contacts, favs)} />}</Suspense></>}
+        {tab === 'chit' && <Suspense fallback={<div className="flex justify-center py-16"><Loader2 className="animate-spin text-blue-500" size={32} /></div>}><ChitFundV2Tab toInr={toInr} darkMode={darkMode} resolveLabel={(a: string) => resolveLabel(a, contacts, favs)} /></Suspense>}
 
       </main>
 
